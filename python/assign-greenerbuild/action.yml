@@ -1,6 +1,6 @@
-name: Assign On-Call
+name: Assign Greenerbuild
 description: >-
-  Assign a pull request or issue to whoever is on call, resolved from the
+  Assign a pull request or issue to the greenerbuild person, resolved from the
   Tellspin iCal feed for the rotation.
 
 inputs:
@@ -50,7 +50,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Assign the on-call member
+    - name: Assign the greenerbuild person
       shell: bash
       env:
         ICS_URL: ${{ inputs.ics_url }}
@@ -62,4 +62,4 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         GH_REPO: ${{ github.repository }}
         DRY_RUN: ${{ inputs.dry_run }}
-      run: python3 ${{ github.action_path }}/assign_on_call.py
+      run: python3 ${{ github.action_path }}/assign_greenerbuild.py

@@ -571,6 +571,6 @@ look ready to merge.
 Python helper actions have their own READMEs:
 
 - [`python/`](python/README.md) covers setup, pre-publish, post-publish,
-  assign on-call, and uv lock updates for the Python drivers.
+  assign greenerbuild, and uv lock updates for the Python drivers.
 - [`python-labs/`](python-labs/README.md) covers pre-publish and post-publish for
   MongoDB Labs projects, without the SSDLC assets and S3 upload.

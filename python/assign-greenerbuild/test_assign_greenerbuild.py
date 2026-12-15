@@ -1,6 +1,6 @@
-"""Tests for assign_on_call.
+"""Tests for assign_greenerbuild.
 
-Run with `python3 -m pytest python/assign-on-call/test_assign_on_call.py`.
+Run with `python3 -m pytest python/assign-greenerbuild/test_assign_greenerbuild.py`.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import assign_on_call as aoc  # noqa: E402
+import assign_greenerbuild as aoc  # noqa: E402
 
 
 # A fixed Wednesday, so the weekend rule never takes over from the shifts the
@@ -430,7 +430,7 @@ def test_one_unmapped_member_among_mapped_ones_is_fatal(monkeypatch):
     )
     run = stub(monkeypatch, feed(COVERING, covering_iris))
 
-    with pytest.raises(SystemExit, match="Iris on call but not in github_map"):
+    with pytest.raises(SystemExit, match="Iris on greenerbuild but not in github_map"):
         aoc.main()
     assert run.logins() == ["alex-gh"]
 

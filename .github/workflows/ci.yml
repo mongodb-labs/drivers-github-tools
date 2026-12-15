@@ -90,8 +90,8 @@ jobs:
       - name: Run retrigger-ci tests
         run: uv run --no-project --with pytest python -m pytest retrigger-ci -q
 
-  assign-on-call:
-    name: Assign On-Call Tests
+  assign-greenerbuild:
+    name: Assign Greenerbuild Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -104,8 +104,8 @@ jobs:
         uses: $/python/setup
 
       # The tests stub both Slack and gh, so no token or network is needed.
-      - name: Run assign-on-call tests
-        run: uv run --no-project --with pytest python -m pytest python/assign-on-call -q
+      - name: Run assign-greenerbuild tests
+        run: uv run --no-project --with pytest python -m pytest python/assign-greenerbuild -q
 
   test-python:
     name: Python Tests

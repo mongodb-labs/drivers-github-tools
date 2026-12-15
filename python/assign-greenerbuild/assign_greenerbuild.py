@@ -1,4 +1,4 @@
-"""Assign a pull request or issue to whoever is on call.
+"""Assign a pull request or issue to the greenerbuild person.
 
 The rotation runs in Slack, in Tellspin. Tellspin has no API, and the app
 install a direct Slack API call would need is gated behind an IT ticket, so
@@ -12,7 +12,7 @@ subscribable iCal feed.
     SUMMARY:Python Greenerbuild - Alex
     END:VEVENT
 
-Each event is one shift, so "who is on call now" is the event whose date range
+Each event is one shift, so "who is on greenerbuild now" is the event whose date range
 covers today. The feed names the person and their Slack id -- not their GitHub
 login -- so a map from id (or name) to login is needed. That map is shared by
 every repository that uses the rotation: it lives beside this action, on main,
@@ -23,7 +23,7 @@ would have to pick up. An inline ``github_map`` overrides the fetch.
 The rotation runs Monday to Friday, so a weekend has no shift of its own: a
 pull request that arrives then goes to the next person up, whoever has the
 next shift to start, whenever it starts. A weekday no event covers -- a gap in
-the feed -- means nobody is on call, which is reported and succeeds. Shifts are
+the feed -- means nobody is on greenerbuild, which is reported and succeeds. Shifts are
 bare dates read in the rotation's timezone, US Eastern. An event naming somebody who is not in
 the map fails the run: a green run that assigned nobody looks exactly like a
 working one.
@@ -262,7 +262,7 @@ def load_map(raw: str, url: str) -> dict[str, str]:
 def login_for(
     ids: list[str], name: str | None, mapping: dict[str, str]
 ) -> str | None:
-    """Map an on-call member to a GitHub login, by Slack id then by name."""
+    """Map a greenerbuild member to a GitHub login, by Slack id then by name."""
     for key in [*ids, name]:
         if key and key in mapping:
             return mapping[key]
@@ -359,7 +359,7 @@ def main() -> int:
         start = shift_dates(shifts[0])[0]
         print(f"{today} is a weekend; assigning the next shift, starting {start}.")
     elif not shifts:
-        warn(f"no shift covers {today} in the rotation feed; nobody is on call")
+        warn(f"no shift covers {today} in the rotation feed; nobody is on greenerbuild")
         return 0
 
     logins: list[str] = []
@@ -378,7 +378,7 @@ def main() -> int:
         assign(number, logins, dry_run)
     if unmapped:
         raise fatal(
-            f"{', '.join(unmapped)} on call but not in github_map; add them and retry"
+            f"{', '.join(unmapped)} on greenerbuild but not in github_map; add them and retry"
         )
     return 0
 
