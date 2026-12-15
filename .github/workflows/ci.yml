@@ -90,6 +90,23 @@ jobs:
       - name: Run retrigger-ci tests
         run: uv run --no-project --with pytest python -m pytest retrigger-ci -q
 
+  assign-on-call:
+    name: Assign On-Call Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python tooling
+        uses: $/python/setup
+
+      # The tests stub both Slack and gh, so no token or network is needed.
+      - name: Run assign-on-call tests
+        run: uv run --no-project --with pytest python -m pytest python/assign-on-call -q
+
   test-python:
     name: Python Tests
     runs-on: ubuntu-latest

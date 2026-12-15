@@ -169,3 +169,104 @@ created, without pushing or opening anything.
 The action sets no resolution cutoff. A repo that wants to hold back newly
 published packages configures `exclude-newer` in its own `pyproject.toml` or
 `uv.toml`, exactly as for `python/setup`.
+
+## Assign On-Call
+
+Assign a pull request or issue to whoever is on call. It is meant for pull
+requests that need triage — those from outside contributors, and the automated
+ones (Dependabot, a spec resync, `pre-commit-autoupdate`) — so each lands on the
+on-call person rather than nobody. Pull requests opened by the team itself are
+left alone.
+
+The rotation runs in Slack, in Tellspin. Tellspin has no API, and the Slack app
+a direct API call would need is gated behind an IT ticket, so this reads the
+rotation the self-serve way instead: Tellspin publishes it as a subscribable
+iCal feed, and the action reads that.
+
+**Setup**
+
+1. In Slack, open the rotation, choose *View Calendar*, then *Enable iCal feed*,
+   and copy the URL. It is protected only by secrecy — anyone with the URL can
+   see the schedule — so keep it in a secret (`PYTHON_ICS_URL`).
+2. Each rotation keeps its Slack-id to GitHub-login map in its team's
+   directory, so it is shared by every repository that uses that rotation
+   rather than repeated in each one. The Python greenerbuild map lives in
+   [`python/assign-on-call/github-map.json`](assign-on-call/github-map.json)
+   on `main`, beside this action, and the action fetches it at run time from
+   the `github_map_url` the caller passes. A change to who is on rotation is
+   then one commit here, rather than a release every caller would have to pick
+   up. Each shift names its person by display name and Slack id; the id is the
+   stable key:
+
+   ```json
+   {"U07KCKZQ08K": "aclark4life", "U03JU1P8Y5B": "sleepyStick"}
+   ```
+
+   The fetch reads the raw file from the public repository, so this relies on
+   `drivers-github-tools` staying public. A repository can override the shared
+   map by passing `github_map`.
+
+Dependabot pull requests carry their own secret store, so store the feed URL
+under the same name as both an Actions secret and a **Dependabot secret** (per
+repository or at the organisation level); `secrets.PYTHON_ICS_URL` then
+resolves whichever store a run reads.
+
+**Why `pull_request_target`**
+
+A `pull_request` run for a fork gets a read-only token and no secrets, so the
+action would fail on exactly the pull requests it is for. `pull_request_target`
+runs with the base repository's secrets and a token the `permissions:` block can
+grant write access to. It is safe here only because the workflow never checks
+out or runs the pull request's code — keep it that way. zizmor flags the trigger
+(`dangerous-triggers`); suppress it on the `on:` line with a comment saying why.
+
+```yaml
+name: Assign on-call
+
+on: # zizmor: ignore[dangerous-triggers] never checks out the pull request's code
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: mongodb-labs/drivers-github-tools/python/assign-on-call@v3
+        with:
+          ics_url: ${{ secrets.PYTHON_ICS_URL }}
+          github_map_url: https://raw.githubusercontent.com/mongodb-labs/drivers-github-tools/main/python/assign-on-call/github-map.json
+```
+
+The action decides for itself whether a pull request is worth assigning: by
+default it skips the team's own, using GitHub's `author_association`
+(`MEMBER`, `OWNER`, and `COLLABORATOR` are the team). Outside contributors and
+bots carry `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, or `NONE`,
+and are assigned. The caller needs no `if:` — the rule lives here, in one
+place. Override it per repo with `skip_associations`, a JSON list passed as a
+quoted string, or pass `'[]'` to assign regardless of author:
+
+```yaml
+with:
+  skip_associations: '[]'
+```
+
+Quote the value. Action inputs are strings, and an unquoted `[]` is a YAML list,
+which GitHub Actions does not pass through as an input.
+
+Set `dry_run: true` to log who would be assigned without assigning anyone.
+
+A weekday no shift covers — a gap in the feed — means nobody is on call, which
+is reported and succeeds. The rotation runs Monday to Friday, so a weekend has
+no shift of its own: a pull request that arrives over the weekend goes to the
+next person up, whoever has the next shift to start, even if it starts after
+Monday — a Monday holiday, say. Shifts are bare dates read in
+US Eastern time. When a shift names somebody who is not in the map, the run
+fails, so a misconfigured rotation shows up as a red run rather than a pull
+request that silently goes unassigned. Anyone on call who is in the map is
+still assigned first. For the same reason, a shift date in any form other than
+a bare `YYYYMMDD` date fails the run, in case Tellspin ever changes its export.

@@ -1,0 +1,65 @@
+name: Assign On-Call
+description: >-
+  Assign a pull request or issue to whoever is on call, resolved from the
+  Tellspin iCal feed for the rotation.
+
+inputs:
+  ics_url:
+    description: >-
+      URL of the rotation's iCal feed. In Slack, open the rotation, choose View
+      Calendar, enable the iCal feed, and copy the URL. It is protected only by
+      secrecy, so keep it in a secret.
+    required: true
+  github_map:
+    description: >-
+      Optional JSON object mapping each rotation member to their GitHub login,
+      keyed by Slack id or by display name. Overrides github_map_url. Leave
+      empty and pass github_map_url to read a shared map instead.
+    required: false
+    default: ""
+  github_map_url:
+    description: >-
+      URL of the shared map read when github_map is empty. Python driver repos
+      point this at the map committed beside this action on main. One of
+      github_map or github_map_url is required.
+    required: false
+    default: ""
+  number:
+    description: >-
+      Pull request or issue number to assign. Defaults to the number on the
+      triggering event, which covers pull_request_target, pull_request, and
+      issues events. Trigger on pull_request_target so pull requests from forks
+      can be assigned; see the README.
+    required: false
+  skip_associations:
+    description: >-
+      JSON list of pull_request author_association values that are not
+      assigned, passed as a quoted string. Defaults to the team itself -- org
+      members and repository collaborators -- so the team's own pull requests
+      are left alone. Pass '[]', quoted, to assign regardless of the author.
+    default: '["MEMBER","OWNER","COLLABORATOR"]'
+  token:
+    description: >-
+      Token used for the gh call. Needs to be able to add assignees to the
+      repository.
+    default: ${{ github.token }}
+  dry_run:
+    description: If 'true', log who would be assigned without assigning anyone
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Assign the on-call member
+      shell: bash
+      env:
+        ICS_URL: ${{ inputs.ics_url }}
+        GITHUB_MAP: ${{ inputs.github_map }}
+        GITHUB_MAP_URL: ${{ inputs.github_map_url }}
+        NUMBER: ${{ inputs.number || github.event.pull_request.number || github.event.issue.number }}
+        SKIP_ASSOCIATIONS: ${{ inputs.skip_associations }}
+        AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        DRY_RUN: ${{ inputs.dry_run }}
+      run: python3 ${{ github.action_path }}/assign_on_call.py
