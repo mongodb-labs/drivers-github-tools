@@ -115,9 +115,16 @@ def parse_events(text: str) -> list[dict[str, str]]:
 
 
 def as_date(value: str):
-    """Parse an iCal DATE value (YYYYMMDD), or None if it is not one."""
+    """Parse an iCal DATE value (YYYYMMDD), or None if it is not one.
+
+    strptime alone accepts unpadded months and days, so ``2026122`` would read
+    as December 2 rather than fail; require exactly eight ASCII digits first.
+    """
+    value = value.strip()
+    if not re.fullmatch(r"[0-9]{8}", value):
+        return None
     try:
-        return datetime.strptime(value.strip(), "%Y%m%d").date()
+        return datetime.strptime(value, "%Y%m%d").date()
     except ValueError:
         return None
 
@@ -297,10 +304,24 @@ def assign(number: str, logins: list[str], dry_run: bool) -> None:
     for login in logins:
         args += ["-f", f"assignees[]={login}"]
     try:
-        subprocess.run(["gh", *args], check=True, capture_output=True, text=True)
+        result = subprocess.run(
+            ["gh", *args], check=True, capture_output=True, text=True
+        )
     except subprocess.CalledProcessError as exc:
         raise fatal(
             f"could not assign #{number} to {', '.join(logins)}: {gh_error(exc)}"
+        )
+    # GitHub silently drops a login that cannot be assigned -- no repository
+    # access, say -- and still returns success, so check the issue it returns.
+    try:
+        assigned = {a["login"].lower() for a in json.loads(result.stdout)["assignees"]}
+    except (ValueError, KeyError, TypeError):
+        raise fatal(f"could not read the assignees GitHub returned for #{number}")
+    missing = [login for login in logins if login.lower() not in assigned]
+    if missing:
+        raise fatal(
+            f"GitHub did not assign #{number} to {', '.join(missing)}; "
+            "check they have access to the repository"
         )
     print(f"Assigned #{number} to {', '.join(logins)}")
 

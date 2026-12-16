@@ -87,6 +87,11 @@ def test_covers_fails_on_a_date_time_dtend():
         aoc.covers(shift, datetime(2026, 12, 1).date())
 
 
+@pytest.mark.parametrize("value", ["2026122", "2026113", "202612022", "２０２６１２０２"])
+def test_as_date_requires_exactly_eight_ascii_digits(value):
+    assert aoc.as_date(value) is None
+
+
 def test_covers_fails_on_an_unreadable_dtstart():
     shift = {"DTSTART": "20261130T000000Z", "DTEND": "20261205"}
     with pytest.raises(SystemExit, match="unreadable DTSTART"):
@@ -233,11 +238,17 @@ def test_parse_associations_rejects_bad_json():
 
 
 class FakeRun:
-    """Records gh calls and returns an empty success by default."""
+    """Records gh calls and, like GitHub, returns the issue with its assignees.
 
-    def __init__(self, fail=False):
+    ``ignore`` names logins GitHub silently drops, as it does for a user who
+    cannot be assigned.
+    """
+
+    def __init__(self, fail=False, ignore=(), lowercase=False):
         self.calls = []
         self.fail = fail
+        self.lowercase = lowercase
+        self.ignore = {login.lower() for login in ignore}
 
     def __call__(self, args, **kwargs):
         self.calls.append(args)
@@ -245,7 +256,17 @@ class FakeRun:
             raise subprocess.CalledProcessError(
                 1, args, stderr="gh: Bad credentials (HTTP 401)"
             )
-        return subprocess.CompletedProcess(args, 0, stdout="{}", stderr="")
+        logins = [a.split("=", 1)[1] for a in args if a.startswith("assignees[]=")]
+        issue = {
+            "assignees": [
+                {"login": login.lower() if self.lowercase else login}
+                for login in logins
+                if login.lower() not in self.ignore
+            ]
+        }
+        return subprocess.CompletedProcess(
+            args, 0, stdout=json.dumps(issue), stderr=""
+        )
 
     def logins(self):
         for args in self.calls:
@@ -466,6 +487,25 @@ def test_a_missing_number_is_fatal(monkeypatch):
 
     with pytest.raises(SystemExit, match="::error::"):
         aoc.main()
+
+
+def test_a_login_github_silently_drops_is_fatal(monkeypatch):
+    set_env(monkeypatch)
+    stub(monkeypatch, feed(COVERING))
+    monkeypatch.setattr(subprocess, "run", FakeRun(ignore=["alex-gh"]))
+
+    with pytest.raises(SystemExit, match="did not assign #7 to alex-gh"):
+        aoc.main()
+
+
+def test_assignee_check_ignores_login_case(monkeypatch):
+    set_env(monkeypatch)
+    stub(monkeypatch, feed(COVERING), map_text=json.dumps({"U07KCKZQ08K": "Alex-GH"}))
+    monkeypatch.setattr(subprocess, "run", FakeRun(lowercase=True))
+
+    # GitHub reports the login in its own case, so a case-only difference
+    # between the map and the response is not a missing assignee.
+    assert aoc.main() == 0
 
 
 def test_a_gh_failure_is_fatal(monkeypatch):
