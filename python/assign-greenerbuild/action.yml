@@ -24,17 +24,27 @@ inputs:
       github_map or github_map_url is required.
     required: false
     default: ""
+  mode:
+    description: >-
+      'event' assigns the one pull request or issue the triggering event names.
+      'sweep' assigns every open, non-draft pull request that has no assignee
+      and was not opened by the team, so it can run on a schedule, which needs
+      no pull_request_target. Run it from an on: schedule workflow.
+    default: event
+  max_age_days:
+    description: >-
+      In sweep mode, only pull requests opened within this many days are
+      assigned, so the first run does not claim a backlog of old ones.
+    default: "7"
   number:
     description: >-
-      Pull request or issue number to assign. Defaults to the number on the
-      triggering event, which covers pull_request_target, pull_request, and
-      issues events. Trigger on pull_request_target so pull requests from forks
-      can be assigned; see the README.
+      Event mode only. Pull request or issue number to assign. Defaults to the
+      number on the triggering event, which covers pull_request and issues
+      events.
     required: false
   skip_associations:
     description: >-
-      JSON list of pull_request author_association values that are not
-      assigned, passed as a quoted string. Defaults to the team itself -- org
+      JSON list of author_association values that are not assigned, passed as a quoted string. Defaults to the team itself -- org
       members and repository collaborators -- so the team's own pull requests
       are left alone. Pass '[]', quoted, to assign regardless of the author.
     default: '["MEMBER","OWNER","COLLABORATOR"]'
@@ -62,4 +72,6 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         GH_REPO: ${{ github.repository }}
         DRY_RUN: ${{ inputs.dry_run }}
+        MODE: ${{ inputs.mode }}
+        MAX_AGE_DAYS: ${{ inputs.max_age_days }}
       run: python3 ${{ github.action_path }}/assign_greenerbuild.py

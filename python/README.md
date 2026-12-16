@@ -206,26 +206,32 @@ iCal feed, and the action reads that.
    `drivers-github-tools` staying public. A repository can override the shared
    map by passing `github_map`.
 
-Dependabot pull requests carry their own secret store, so store the feed URL
-under the same name as both an Actions secret and a **Dependabot secret** (per
-repository or at the organisation level); `secrets.PYTHON_ICS_URL` then
-resolves whichever store a run reads.
+The feed URL is an ordinary Actions secret. A scheduled run, unlike a Dependabot
+pull request run, reads the Actions store.
 
-**Why `pull_request_target`**
+**Why a schedule**
 
-A `pull_request` run for a fork gets a read-only token and no secrets, so the
-action would fail on exactly the pull requests it is for. `pull_request_target`
-runs with the base repository's secrets and a token the `permissions:` block can
-grant write access to. It is safe here only because the workflow never checks
-out or runs the pull request's code — keep it that way. zizmor flags the trigger
-(`dangerous-triggers`); suppress it on the `on:` line with a comment saying why.
+The pull requests this is for — forks and bots — are the ones an event-driven
+run handles badly. A `pull_request` run for a fork gets a read-only token and
+no secrets, and so does one for Dependabot. `pull_request_target` would give
+them both, but runs with the base repository's secrets and write token on code
+from the pull request's author, and zizmor flags it (`dangerous-triggers`).
+
+A scheduled run needs neither. It runs the default branch's workflow with the
+repository's secrets and a token the `permissions:` block can grant write
+access to, never checks out a pull request, and only reads pull request
+metadata through the API. So it works for forks and bots alike. The cost is
+delay: a pull request waits for the next run. Run `sweep` mode on a schedule:
 
 ```yaml
 name: Assign greenerbuild
 
-on: # zizmor: ignore[dangerous-triggers] never checks out the pull request's code
-  pull_request_target:
-    types: [opened, reopened, ready_for_review]
+on:
+  schedule:
+    # Cron is UTC: 12:17 is 7:17am US Eastern in winter, 8:17am in summer. An
+    # off-the-hour minute avoids the busiest start times.
+    - cron: "17 12 * * 1-5"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -238,9 +244,26 @@ jobs:
     steps:
       - uses: mongodb-labs/drivers-github-tools/python/assign-greenerbuild@v3
         with:
+          mode: sweep
           ics_url: ${{ secrets.PYTHON_ICS_URL }}
           github_map_url: https://raw.githubusercontent.com/mongodb-labs/drivers-github-tools/main/python/assign-greenerbuild/github-map.json
 ```
+
+A sweep assigns the person on greenerbuild when it runs to every open pull
+request that is not a draft, has no assignee, was opened within `max_age_days`
+(default 7, so the first run does not claim a backlog), and was not opened by the
+team. A weekend run goes to the next person up, as below. Add a weekend to the
+cron's day-of-week field (`*` rather than `1-5`) if a Friday-afternoon pull
+request should not wait until Monday. Try it first with `dry_run: true` and
+`workflow_dispatch`. A pull request that fails to assign does not stop the rest,
+but fails the run at the end. Scheduled workflows stop after 60 days without
+repository activity, and GitHub may start a run late.
+
+Without `mode: sweep` the action assigns the single pull request or issue named
+by the triggering event, for a caller that already has a trigger with the
+secrets and token it needs, such as `pull_request` for same-repository pull
+requests. It skips the team's own by `author_association`; sweep mode applies
+the same list to the pulls API.
 
 The action decides for itself whether a pull request is worth assigning: by
 default it skips the team's own, using GitHub's `author_association`

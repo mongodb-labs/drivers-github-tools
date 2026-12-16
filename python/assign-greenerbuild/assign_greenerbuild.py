@@ -30,6 +30,12 @@ working one.
 
 Pull requests opened by the team itself are left alone; which authors count as
 "the team" is the ``skip_associations`` input.
+
+Two modes. ``event`` assigns the one pull request the triggering event names.
+``sweep`` assigns every open, non-draft, unassigned pull request opened in the
+last ``max_age_days`` by someone outside the team, so it can run on a schedule:
+a scheduled run needs no ``pull_request_target``, yet has secrets and a token
+that can assign, even for pull requests from forks and bots.
 """
 
 from __future__ import annotations
@@ -40,12 +46,16 @@ import re
 import subprocess
 import sys
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # GitHub's author_association values that mean "part of the team": an org
 # member, an org owner, or someone invited as a repository collaborator.
 DEFAULT_SKIP = ["MEMBER", "OWNER", "COLLABORATOR"]
+
+# How far back a sweep looks for unassigned pull requests, so the first run
+# does not claim a backlog of old ones.
+DEFAULT_MAX_AGE_DAYS = 7
 
 # Shifts are bare dates (VALUE=DATE), so "today" is the rotation's local day.
 # The Python greenerbuild rotation runs on US Eastern time.
@@ -342,31 +352,11 @@ def assign(number: str, logins: list[str], dry_run: bool) -> None:
     print(f"Assigned #{number} to {', '.join(logins)}")
 
 
-def main() -> int:
-    ics_url = os.environ.get("ICS_URL", "").strip()
-    number = os.environ.get("NUMBER", "").strip()
-    dry_run = os.environ.get("DRY_RUN") == "true"
-    associations = parse_associations(os.environ.get("SKIP_ASSOCIATIONS", ""))
-    association = os.environ.get("AUTHOR_ASSOCIATION", "").strip()
+def rotation_logins(ics_url: str, mapping: dict[str, str]) -> tuple[list[str], list[str]] | None:
+    """Who is on greenerbuild today: ``(logins, unmapped names)``.
 
-    # The team's own pull requests do not need triage. An empty association --
-    # anything that is not a pull_request or pull_request_target event -- is
-    # never skipped.
-    if association and association in associations:
-        print(f"Author association is {association}; nothing to assign.")
-        return 0
-
-    if not ics_url:
-        raise fatal("ics_url is required")
-    if not number:
-        raise fatal(
-            "no pull request or issue number. Pass `number`, e.g. "
-            "number: ${{ github.event.pull_request.number }}"
-        )
-    mapping = load_map(
-        os.environ.get("GITHUB_MAP", ""), os.environ.get("GITHUB_MAP_URL", "")
-    )
-
+    Returns None, after a warning, when nobody is on greenerbuild.
+    """
     try:
         feed = fetch(ics_url)
     except OSError as exc:
@@ -392,12 +382,12 @@ def main() -> int:
         shifts = next_shifts(events, today)
         if not shifts:
             warn(f"{today} is a weekend and no later shift is in the rotation feed")
-            return 0
+            return None
         start = shift_dates(shifts[0])[0]
         print(f"{today} is a weekend; assigning the next shift, starting {start}.")
     elif not shifts:
         warn(f"no shift covers {today} in the rotation feed; nobody is on greenerbuild")
-        return 0
+        return None
 
     logins: list[str] = []
     unmapped: list[str] = []
@@ -408,15 +398,122 @@ def main() -> int:
             unmapped.append(name or (ids[0] if ids else "an unnamed member"))
         elif login not in logins:
             logins.append(login)
+    return logins, unmapped
+
+
+def parse_max_age(raw: str) -> int:
+    """Parse the ``max_age_days`` input: how far back a sweep looks."""
+    try:
+        days = int((raw or "").strip() or DEFAULT_MAX_AGE_DAYS)
+    except ValueError:
+        raise fatal(f"max_age_days must be a whole number, got {raw!r}")
+    if days < 1:
+        raise fatal(f"max_age_days must be at least 1, got {days}")
+    return days
+
+
+def unassigned_pulls(skip: list[str], max_age_days: int) -> list[str]:
+    """Numbers of open, ready, recent pull requests nobody is assigned to.
+
+    The pulls API is used because ``gh pr list`` does not expose the author
+    association. Pull requests by the team (``skip``) are left out.
+    """
+    try:
+        result = subprocess.run(
+            [
+                "gh",
+                "api",
+                "--paginate",
+                "repos/{owner}/{repo}/pulls?state=open&per_page=100",
+                "--jq",
+                ".[] | {number, draft, created_at, "
+                "association: .author_association, assignees: (.assignees | length)}",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise fatal(f"could not list pull requests: {gh_error(exc)}")
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    numbers: list[str] = []
+    for line in result.stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            pull = json.loads(line)
+            created = datetime.fromisoformat(pull["created_at"].replace("Z", "+00:00"))
+            number = str(pull["number"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise fatal(f"could not read the pull request list: {line!r}")
+        if pull.get("draft") or pull.get("assignees") or created < cutoff:
+            continue
+        if pull.get("association") in skip:
+            continue
+        numbers.append(number)
+    return numbers
+
+
+def main() -> int:
+    ics_url = os.environ.get("ICS_URL", "").strip()
+    number = os.environ.get("NUMBER", "").strip()
+    dry_run = os.environ.get("DRY_RUN") == "true"
+    mode = os.environ.get("MODE", "").strip() or "event"
+    associations = parse_associations(os.environ.get("SKIP_ASSOCIATIONS", ""))
+    association = os.environ.get("AUTHOR_ASSOCIATION", "").strip()
+
+    if mode not in ("event", "sweep"):
+        raise fatal(f"mode must be 'event' or 'sweep', got {mode!r}")
+
+    # The team's own pull requests do not need triage. An empty association --
+    # anything that is not a pull_request event -- is never skipped.
+    if mode == "event" and association and association in associations:
+        print(f"Author association is {association}; nothing to assign.")
+        return 0
+
+    if not ics_url:
+        raise fatal("ics_url is required")
+    if mode == "event" and not number:
+        raise fatal(
+            "no pull request or issue number. Pass `number`, e.g. "
+            "number: ${{ github.event.pull_request.number }}"
+        )
+    max_age_days = parse_max_age(os.environ.get("MAX_AGE_DAYS", ""))
+    mapping = load_map(
+        os.environ.get("GITHUB_MAP", ""), os.environ.get("GITHUB_MAP_URL", "")
+    )
+
+    # Resolve the rotation first, so a broken feed or map fails the run even on
+    # a day with nothing to assign.
+    rotation = rotation_logins(ics_url, mapping)
+    if rotation is None:
+        return 0
+    logins, unmapped = rotation
+
+    numbers = [number] if mode == "event" else unassigned_pulls(associations, max_age_days)
+    if mode == "sweep":
+        print(f"{len(numbers)} unassigned pull request(s) to assign.")
 
     # Assign whoever is mapped before failing on whoever is not, so the pull
-    # request still lands on somebody while the red run flags the map.
+    # requests still land on somebody while the red run flags the map. One
+    # pull request failing does not stop the rest.
+    failures: list[str] = []
     if logins:
-        assign(number, logins, dry_run)
+        for target in numbers:
+            if mode == "event":
+                assign(target, logins, dry_run)
+                continue
+            try:
+                assign(target, logins, dry_run)
+            except SystemExit as exc:
+                failures.append(str(exc))
+                print(exc)
     if unmapped:
         raise fatal(
             f"{', '.join(unmapped)} on greenerbuild but not in github_map; add them and retry"
         )
+    if failures:
+        raise fatal(f"{len(failures)} pull request(s) could not be assigned")
     return 0
 
 

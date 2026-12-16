@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -307,6 +307,8 @@ def set_env(monkeypatch, number="7", github_map=""):
     monkeypatch.delenv("DRY_RUN", raising=False)
     monkeypatch.delenv("SKIP_ASSOCIATIONS", raising=False)
     monkeypatch.delenv("AUTHOR_ASSOCIATION", raising=False)
+    monkeypatch.delenv("MODE", raising=False)
+    monkeypatch.delenv("MAX_AGE_DAYS", raising=False)
 
 
 def stub(monkeypatch, feed_text, map_text=None):
@@ -532,6 +534,161 @@ def test_a_gh_failure_is_fatal(monkeypatch):
     monkeypatch.setattr(subprocess, "run", FakeRun(fail=True))
 
     with pytest.raises(SystemExit, match="Bad credentials"):
+        agb.main()
+
+
+# --- sweep mode -----------------------------------------------------------
+
+
+NOW = datetime.now(timezone.utc)
+
+
+def pull(number, association="CONTRIBUTOR", days_old=1, draft=False, assignees=0):
+    return {
+        "number": number,
+        "draft": draft,
+        "created_at": (NOW - timedelta(days=days_old)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "association": association,
+        "assignees": assignees,
+    }
+
+
+class SweepRun(FakeRun):
+    """FakeRun that also answers the pull request listing."""
+
+    def __init__(self, pulls, **kwargs):
+        super().__init__(**kwargs)
+        self.pulls = pulls
+
+    def __call__(self, args, **kwargs):
+        if "--paginate" in args:
+            self.calls.append(args)
+            out = "\n".join(json.dumps(p) for p in self.pulls)
+            return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+        return super().__call__(args, **kwargs)
+
+    def assigned(self):
+        return [
+            next(a for a in args if a.startswith("repos/") and "issues/" in a).split("/")[4]
+            for args in self.calls
+            if "--paginate" not in args
+        ]
+
+
+def sweep(monkeypatch, pulls, **kwargs):
+    set_env(monkeypatch, number="")
+    monkeypatch.setenv("MODE", "sweep")
+    stub(monkeypatch, feed(COVERING))
+    run = SweepRun(pulls, **kwargs)
+    monkeypatch.setattr(subprocess, "run", run)
+    return run
+
+
+def test_sweep_assigns_every_unassigned_outside_pull(monkeypatch):
+    run = sweep(
+        monkeypatch,
+        [pull(1), pull(2, association="NONE"), pull(3, association="FIRST_TIME_CONTRIBUTOR")],
+    )
+
+    assert agb.main() == 0
+    assert run.assigned() == ["1", "2", "3"]
+
+
+def test_sweep_leaves_the_teams_pulls_alone(monkeypatch):
+    run = sweep(
+        monkeypatch,
+        [pull(1, "MEMBER"), pull(2, "OWNER"), pull(3, "COLLABORATOR"), pull(4)],
+    )
+
+    assert agb.main() == 0
+    assert run.assigned() == ["4"]
+
+
+def test_sweep_skips_assigned_draft_and_old_pulls(monkeypatch):
+    run = sweep(
+        monkeypatch,
+        [pull(1, assignees=1), pull(2, draft=True), pull(3, days_old=30), pull(4)],
+    )
+
+    assert agb.main() == 0
+    assert run.assigned() == ["4"]
+
+
+def test_sweep_max_age_days_is_configurable(monkeypatch):
+    run = sweep(monkeypatch, [pull(1, days_old=30), pull(2, days_old=40)])
+    monkeypatch.setenv("MAX_AGE_DAYS", "35")
+
+    assert agb.main() == 0
+    assert run.assigned() == ["1"]
+
+
+def test_sweep_rejects_a_bad_max_age(monkeypatch):
+    sweep(monkeypatch, [])
+    monkeypatch.setenv("MAX_AGE_DAYS", "soon")
+
+    with pytest.raises(SystemExit, match="max_age_days"):
+        agb.main()
+
+
+def test_sweep_with_nothing_to_assign_succeeds(monkeypatch):
+    run = sweep(monkeypatch, [pull(1, "MEMBER")])
+
+    assert agb.main() == 0
+    assert run.assigned() == []
+
+
+def test_sweep_dry_run_assigns_nobody(monkeypatch):
+    run = sweep(monkeypatch, [pull(1)])
+    monkeypatch.setenv("DRY_RUN", "true")
+
+    assert agb.main() == 0
+    assert run.assigned() == []
+
+
+def test_sweep_ignores_the_event_author_association(monkeypatch):
+    run = sweep(monkeypatch, [pull(1)])
+    monkeypatch.setenv("AUTHOR_ASSOCIATION", "MEMBER")
+
+    assert agb.main() == 0
+    assert run.assigned() == ["1"]
+
+
+def test_sweep_keeps_going_after_one_failure_then_fails(monkeypatch):
+    run = sweep(monkeypatch, [pull(1), pull(2)])
+    calls = []
+    original = run.__call__
+
+    def flaky(args, **kwargs):
+        if "--paginate" not in args:
+            calls.append(args)
+            if len(calls) == 1:
+                raise subprocess.CalledProcessError(1, args, stderr="gh: Not Found (HTTP 404)")
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", flaky)
+
+    with pytest.raises(SystemExit, match="1 pull request"):
+        agb.main()
+    assert len(calls) == 2
+
+
+def test_sweep_still_fails_on_a_broken_feed_with_nothing_to_assign(monkeypatch):
+    sweep(monkeypatch, [])
+    monkeypatch.setattr(
+        agb,
+        "fetch",
+        lambda url: json.dumps(SHARED_MAP) if url == MAP_URL else "<html>Sign in</html>",
+    )
+
+    with pytest.raises(SystemExit, match="not an iCal calendar"):
+        agb.main()
+
+
+def test_an_unknown_mode_is_fatal(monkeypatch):
+    set_env(monkeypatch)
+    monkeypatch.setenv("MODE", "everything")
+
+    with pytest.raises(SystemExit, match="mode must be"):
         agb.main()
 
 
