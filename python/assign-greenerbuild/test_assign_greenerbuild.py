@@ -15,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import assign_greenerbuild as aoc  # noqa: E402
+import assign_greenerbuild as agb  # noqa: E402
 
 
 # A fixed Wednesday, so the weekend rule never takes over from the shifts the
@@ -25,7 +25,7 @@ TODAY = datetime(2026, 12, 2).date()
 
 @pytest.fixture(autouse=True)
 def pin_today(monkeypatch):
-    monkeypatch.setattr(aoc, "current_day", lambda: TODAY)
+    monkeypatch.setattr(agb, "current_day", lambda: TODAY)
 
 
 def today():
@@ -57,50 +57,50 @@ def feed(*events):
 
 
 def test_unfold_joins_a_continued_line():
-    assert aoc.unfold("A:one\n two\nB:three") == ["A:onetwo", "B:three"]
+    assert agb.unfold("A:one\n two\nB:three") == ["A:onetwo", "B:three"]
 
 
 def test_parse_events_reads_properties():
-    (parsed,) = aoc.parse_events(feed(event("20261130", "20261205", "Alex", "U07KCKZQ08K")))
+    (parsed,) = agb.parse_events(feed(event("20261130", "20261205", "Alex", "U07KCKZQ08K")))
     assert parsed["DTSTART"] == "20261130"
     assert parsed["SUMMARY"] == "Python Greenerbuild - Alex"
 
 
 def test_covers_includes_the_start_and_excludes_the_end():
     covering = {"DTSTART": "20261130", "DTEND": "20261205"}
-    assert aoc.covers(covering, datetime(2026, 11, 30).date())
-    assert aoc.covers(covering, datetime(2026, 12, 4).date())
-    assert not aoc.covers(covering, datetime(2026, 12, 5).date())
-    assert not aoc.covers(covering, datetime(2026, 11, 29).date())
+    assert agb.covers(covering, datetime(2026, 11, 30).date())
+    assert agb.covers(covering, datetime(2026, 12, 4).date())
+    assert not agb.covers(covering, datetime(2026, 12, 5).date())
+    assert not agb.covers(covering, datetime(2026, 11, 29).date())
 
 
 def test_covers_treats_a_missing_dtend_as_one_day():
     single = {"DTSTART": "20261130"}
-    assert aoc.covers(single, datetime(2026, 11, 30).date())
-    assert not aoc.covers(single, datetime(2026, 12, 1).date())
+    assert agb.covers(single, datetime(2026, 11, 30).date())
+    assert not agb.covers(single, datetime(2026, 12, 1).date())
 
 
 def test_covers_fails_on_a_date_time_dtend():
     """Tellspin sends bare dates; any other form means the feed changed."""
     shift = {"DTSTART": "20261130", "DTEND": "20261205T000000Z"}
     with pytest.raises(SystemExit, match="unreadable DTEND"):
-        aoc.covers(shift, datetime(2026, 12, 1).date())
+        agb.covers(shift, datetime(2026, 12, 1).date())
 
 
 @pytest.mark.parametrize("value", ["2026122", "2026113", "202612022", "２０２６１２０２"])
 def test_as_date_requires_exactly_eight_ascii_digits(value):
-    assert aoc.as_date(value) is None
+    assert agb.as_date(value) is None
 
 
 def test_covers_fails_on_an_unreadable_dtstart():
     shift = {"DTSTART": "20261130T000000Z", "DTEND": "20261205"}
     with pytest.raises(SystemExit, match="unreadable DTSTART"):
-        aoc.covers(shift, datetime(2026, 12, 1).date())
+        agb.covers(shift, datetime(2026, 12, 1).date())
 
 
 def test_covers_fails_on_a_missing_dtstart():
     with pytest.raises(SystemExit, match="unreadable DTSTART"):
-        aoc.covers({"DTEND": "20261205"}, datetime(2026, 12, 1).date())
+        agb.covers({"DTEND": "20261205"}, datetime(2026, 12, 1).date())
 
 
 def test_next_shifts_picks_the_soonest_upcoming_shift():
@@ -108,47 +108,47 @@ def test_next_shifts_picks_the_soonest_upcoming_shift():
     past = {"DTSTART": "20261130", "DTEND": "20261205"}
     soonest = {"DTSTART": "20261208", "DTEND": "20261212"}
     later = {"DTSTART": "20261214", "DTEND": "20261219"}
-    assert aoc.next_shifts([later, past, soonest], saturday) == [soonest]
+    assert agb.next_shifts([later, past, soonest], saturday) == [soonest]
 
 
 def test_next_shifts_returns_every_shift_sharing_the_soonest_start():
     saturday = datetime(2026, 12, 5).date()
     one = {"DTSTART": "20261207", "DTEND": "20261212"}
     two = {"DTSTART": "20261207", "DTEND": "20261210"}
-    assert aoc.next_shifts([one, two], saturday) == [one, two]
+    assert agb.next_shifts([one, two], saturday) == [one, two]
 
 
 def test_next_shifts_is_empty_when_nothing_is_to_come():
     saturday = datetime(2026, 12, 5).date()
-    assert aoc.next_shifts([{"DTSTART": "20261130", "DTEND": "20261205"}], saturday) == []
+    assert agb.next_shifts([{"DTSTART": "20261130", "DTEND": "20261205"}], saturday) == []
 
 
 def test_event_people_reads_the_id_and_name():
-    (parsed,) = aoc.parse_events(feed(event("20261130", "20261205", "Alex", "U07KCKZQ08K")))
-    assert aoc.event_people(parsed) == (["U07KCKZQ08K"], "Alex")
+    (parsed,) = agb.parse_events(feed(event("20261130", "20261205", "Alex", "U07KCKZQ08K")))
+    assert agb.event_people(parsed) == (["U07KCKZQ08K"], "Alex")
 
 
 def test_event_people_reads_multiple_ids():
-    (parsed,) = aoc.parse_events(
+    (parsed,) = agb.parse_events(
         feed(event("20261130", "20261205", "Alex", "U07KCKZQ08K U03JU1P8Y5B"))
     )
-    assert aoc.event_people(parsed)[0] == ["U07KCKZQ08K", "U03JU1P8Y5B"]
+    assert agb.event_people(parsed)[0] == ["U07KCKZQ08K", "U03JU1P8Y5B"]
 
 
 def test_event_people_unescapes_ical_text():
     ev = {"DESCRIPTION": "On-call: Smith\\, Jo\\nSlack IDs: U07KCKZQ08K"}
-    assert aoc.event_people(ev) == (["U07KCKZQ08K"], "Smith, Jo")
+    assert agb.event_people(ev) == (["U07KCKZQ08K"], "Smith, Jo")
 
 
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "http://example.test/x", "ftp://x/y"])
 def test_fetch_refuses_non_https_urls(url):
     with pytest.raises(SystemExit, match="only https"):
-        aoc.fetch(url)
+        agb.fetch(url)
 
 
 def test_redirects_to_http_are_refused():
-    handler = aoc.HttpsOnlyRedirects()
-    request = aoc.urllib.request.Request("https://example.test/feed.ics")
+    handler = agb.HttpsOnlyRedirects()
+    request = agb.urllib.request.Request("https://example.test/feed.ics")
     with pytest.raises(SystemExit, match="non-https"):
         handler.redirect_request(
             request, None, 302, "Found", {}, "http://example.test/feed.ics"
@@ -156,8 +156,8 @@ def test_redirects_to_http_are_refused():
 
 
 def test_redirects_to_https_are_followed():
-    handler = aoc.HttpsOnlyRedirects()
-    request = aoc.urllib.request.Request("https://example.test/feed.ics")
+    handler = agb.HttpsOnlyRedirects()
+    request = agb.urllib.request.Request("https://example.test/feed.ics")
     followed = handler.redirect_request(
         request, None, 302, "Found", {}, "https://other.test/feed.ics"
     )
@@ -174,82 +174,82 @@ def test_event_people_falls_back_to_the_summary():
             "END:VEVENT",
         ]
     )
-    (parsed,) = aoc.parse_events(text)
-    assert aoc.event_people(parsed) == ([], "Alex")
+    (parsed,) = agb.parse_events(text)
+    assert agb.event_people(parsed) == ([], "Alex")
 
 
 # --- the Slack-id to GitHub map -------------------------------------------
 
 
 def test_parse_map_reads_a_json_object():
-    assert aoc.parse_map('{"U1": "iris-ho"}') == {"U1": "iris-ho"}
+    assert agb.parse_map('{"U1": "iris-ho"}') == {"U1": "iris-ho"}
 
 
 def test_parse_map_rejects_bad_json():
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.parse_map("nope")
+        agb.parse_map("nope")
 
 
 def test_parse_map_requires_a_value():
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.parse_map("")
+        agb.parse_map("")
 
 
 def test_load_map_prefers_an_inline_map(monkeypatch):
-    monkeypatch.setattr(aoc, "fetch", lambda url: pytest.fail("url was fetched"))
-    assert aoc.load_map('{"U1": "iris-ho"}', "https://maps.test/x") == {"U1": "iris-ho"}
+    monkeypatch.setattr(agb, "fetch", lambda url: pytest.fail("url was fetched"))
+    assert agb.load_map('{"U1": "iris-ho"}', "https://maps.test/x") == {"U1": "iris-ho"}
 
 
 def test_load_map_fetches_the_url(monkeypatch):
-    monkeypatch.setattr(aoc, "fetch", lambda url: '{"U1": "iris-ho"}')
-    assert aoc.load_map("", "https://maps.test/x") == {"U1": "iris-ho"}
+    monkeypatch.setattr(agb, "fetch", lambda url: '{"U1": "iris-ho"}')
+    assert agb.load_map("", "https://maps.test/x") == {"U1": "iris-ho"}
 
 
 def test_load_map_requires_one_of_them(monkeypatch):
-    monkeypatch.setattr(aoc, "fetch", lambda url: pytest.fail("url was fetched"))
+    monkeypatch.setattr(agb, "fetch", lambda url: pytest.fail("url was fetched"))
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.load_map("", "")
+        agb.load_map("", "")
 
 
 def test_load_map_reports_a_fetch_failure(monkeypatch):
     def boom(url):
         raise OSError("connection refused")
 
-    monkeypatch.setattr(aoc, "fetch", boom)
+    monkeypatch.setattr(agb, "fetch", boom)
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.load_map("", "https://maps.test/x")
+        agb.load_map("", "https://maps.test/x")
 
 
 def test_login_for_prefers_the_slack_id():
-    assert aoc.login_for(["U1"], "Alex", {"U1": "by-id", "Alex": "by-name"}) == "by-id"
+    assert agb.login_for(["U1"], "Alex", {"U1": "by-id", "Alex": "by-name"}) == "by-id"
 
 
 def test_login_for_falls_back_to_the_name():
-    assert aoc.login_for(["U9"], "Alex", {"Alex": "by-name"}) == "by-name"
+    assert agb.login_for(["U9"], "Alex", {"Alex": "by-name"}) == "by-name"
 
 
 def test_login_for_returns_none_when_unmapped():
-    assert aoc.login_for(["U9"], "Nobody", {}) is None
+    assert agb.login_for(["U9"], "Nobody", {}) is None
 
 
 # --- the author gate ------------------------------------------------------
 
 
 def test_parse_associations_defaults_to_the_team():
-    assert aoc.parse_associations("") == ["MEMBER", "OWNER", "COLLABORATOR"]
+    assert agb.parse_associations("") == ["MEMBER", "OWNER", "COLLABORATOR"]
 
 
 def test_parse_associations_reads_a_list():
-    assert aoc.parse_associations('["NONE"]') == ["NONE"]
+    assert agb.parse_associations('["NONE"]') == ["NONE"]
 
 
 def test_parse_associations_reads_an_empty_list_as_skip_nobody():
-    assert aoc.parse_associations("[]") == []
+    assert agb.parse_associations("[]") == []
 
 
 def test_parse_associations_rejects_bad_json():
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.parse_associations("MEMBER")
+        agb.parse_associations("MEMBER")
 
 
 # --- main -----------------------------------------------------------------
@@ -318,7 +318,7 @@ def stub(monkeypatch, feed_text, map_text=None):
         fetched.append(url)
         return map_body if url == MAP_URL else feed_text
 
-    monkeypatch.setattr(aoc, "fetch", fetch)
+    monkeypatch.setattr(agb, "fetch", fetch)
     run = FakeRun()
     run.fetched = fetched
     monkeypatch.setattr(subprocess, "run", run)
@@ -333,7 +333,7 @@ def test_assigns_the_member_on_call(monkeypatch):
     set_env(monkeypatch)
     run = stub(monkeypatch, feed(COVERING))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.logins() == ["alex-gh"]
 
 
@@ -341,7 +341,7 @@ def test_the_shared_map_is_fetched_by_default(monkeypatch):
     set_env(monkeypatch)
     run = stub(monkeypatch, feed(COVERING))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert MAP_URL in run.fetched
     assert run.logins() == ["alex-gh"]
 
@@ -350,7 +350,7 @@ def test_an_inline_map_overrides_the_shared_one(monkeypatch):
     set_env(monkeypatch, github_map='{"U07KCKZQ08K": "inline-gh"}')
     run = stub(monkeypatch, feed(COVERING))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert MAP_URL not in run.fetched
     assert run.logins() == ["inline-gh"]
 
@@ -359,11 +359,11 @@ def test_a_team_member_is_not_assigned(monkeypatch):
     """The whole point: a maintainer's own pull request is left alone."""
     set_env(monkeypatch)
     monkeypatch.setenv("AUTHOR_ASSOCIATION", "MEMBER")
-    monkeypatch.setattr(aoc, "fetch", lambda url: pytest.fail("feed was fetched"))
+    monkeypatch.setattr(agb, "fetch", lambda url: pytest.fail("feed was fetched"))
     run = FakeRun()
     monkeypatch.setattr(subprocess, "run", run)
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.calls == []
 
 
@@ -372,7 +372,7 @@ def test_an_outside_contributor_is_assigned(monkeypatch):
     monkeypatch.setenv("AUTHOR_ASSOCIATION", "CONTRIBUTOR")
     run = stub(monkeypatch, feed(COVERING))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.logins() == ["alex-gh"]
 
 
@@ -380,7 +380,7 @@ def test_mapping_by_name_works(monkeypatch):
     set_env(monkeypatch, github_map='{"Alex": "alex-gh"}')
     run = stub(monkeypatch, feed(COVERING))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.logins() == ["alex-gh"]
 
 
@@ -388,24 +388,24 @@ def test_no_shift_today_warns_and_succeeds(monkeypatch, capsys):
     set_env(monkeypatch)
     run = stub(monkeypatch, feed(PAST))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.calls == []
     assert "::warning::" in capsys.readouterr().out
 
 
 def test_a_weekend_assigns_the_next_shifts_person(monkeypatch):
     set_env(monkeypatch)
-    monkeypatch.setattr(aoc, "current_day", lambda: datetime(2026, 12, 5).date())
+    monkeypatch.setattr(agb, "current_day", lambda: datetime(2026, 12, 5).date())
     run = stub(monkeypatch, feed(event("20261207", "20261212", "Alex", "U07KCKZQ08K")))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.logins() == ["alex-gh"]
 
 
 def test_a_weekend_skips_past_a_monday_gap_to_the_next_shift(monkeypatch):
     """A Monday holiday: the next shift starts Tuesday, and its person gets it."""
     set_env(monkeypatch)
-    monkeypatch.setattr(aoc, "current_day", lambda: datetime(2026, 12, 5).date())
+    monkeypatch.setattr(agb, "current_day", lambda: datetime(2026, 12, 5).date())
     run = stub(
         monkeypatch,
         feed(
@@ -415,13 +415,13 @@ def test_a_weekend_skips_past_a_monday_gap_to_the_next_shift(monkeypatch):
         ),
     )
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.logins() == ["alex-gh"]
 
 
 def test_a_shift_covering_the_weekend_wins_over_the_next_one(monkeypatch):
     set_env(monkeypatch)
-    monkeypatch.setattr(aoc, "current_day", lambda: datetime(2026, 12, 5).date())
+    monkeypatch.setattr(agb, "current_day", lambda: datetime(2026, 12, 5).date())
     run = stub(
         monkeypatch,
         feed(
@@ -430,7 +430,7 @@ def test_a_shift_covering_the_weekend_wins_over_the_next_one(monkeypatch):
         ),
     )
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.logins() == ["alex-gh"]
 
 
@@ -439,16 +439,16 @@ def test_a_feed_that_is_not_a_calendar_is_fatal(monkeypatch):
     run = stub(monkeypatch, "<html>Sign in to Slack</html>")
 
     with pytest.raises(SystemExit, match="not an iCal calendar"):
-        aoc.main()
+        agb.main()
     assert run.calls == []
 
 
 def test_a_weekend_with_no_upcoming_shift_warns(monkeypatch, capsys):
     set_env(monkeypatch)
-    monkeypatch.setattr(aoc, "current_day", lambda: datetime(2026, 12, 5).date())
+    monkeypatch.setattr(agb, "current_day", lambda: datetime(2026, 12, 5).date())
     run = stub(monkeypatch, feed(PAST))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.calls == []
     assert "::warning::" in capsys.readouterr().out
 
@@ -458,7 +458,7 @@ def test_an_unmapped_member_is_fatal(monkeypatch):
     stub(monkeypatch, feed(COVERING))
 
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.main()
+        agb.main()
 
 
 def test_one_unmapped_member_among_mapped_ones_is_fatal(monkeypatch):
@@ -470,7 +470,7 @@ def test_one_unmapped_member_among_mapped_ones_is_fatal(monkeypatch):
     run = stub(monkeypatch, feed(COVERING, covering_iris))
 
     with pytest.raises(SystemExit, match="Iris on greenerbuild but not in github_map"):
-        aoc.main()
+        agb.main()
     assert run.logins() == ["alex-gh"]
 
 
@@ -479,7 +479,7 @@ def test_dry_run_assigns_nobody(monkeypatch):
     monkeypatch.setenv("DRY_RUN", "true")
     run = stub(monkeypatch, feed(COVERING))
 
-    assert aoc.main() == 0
+    assert agb.main() == 0
     assert run.calls == []
 
 
@@ -491,20 +491,20 @@ def test_a_fetch_failure_is_fatal(monkeypatch):
             return json.dumps(SHARED_MAP)
         raise OSError("connection refused")
 
-    monkeypatch.setattr(aoc, "fetch", fetch)
+    monkeypatch.setattr(agb, "fetch", fetch)
     monkeypatch.setattr(subprocess, "run", FakeRun())
 
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.main()
+        agb.main()
 
 
 def test_a_missing_number_is_fatal(monkeypatch):
     set_env(monkeypatch, number="")
-    monkeypatch.setattr(aoc, "fetch", lambda url: pytest.fail("feed was fetched"))
+    monkeypatch.setattr(agb, "fetch", lambda url: pytest.fail("feed was fetched"))
     monkeypatch.setattr(subprocess, "run", FakeRun())
 
     with pytest.raises(SystemExit, match="::error::"):
-        aoc.main()
+        agb.main()
 
 
 def test_a_login_github_silently_drops_is_fatal(monkeypatch):
@@ -513,7 +513,7 @@ def test_a_login_github_silently_drops_is_fatal(monkeypatch):
     monkeypatch.setattr(subprocess, "run", FakeRun(ignore=["alex-gh"]))
 
     with pytest.raises(SystemExit, match="did not assign #7 to alex-gh"):
-        aoc.main()
+        agb.main()
 
 
 def test_assignee_check_ignores_login_case(monkeypatch):
@@ -523,7 +523,7 @@ def test_assignee_check_ignores_login_case(monkeypatch):
 
     # GitHub reports the login in its own case, so a case-only difference
     # between the map and the response is not a missing assignee.
-    assert aoc.main() == 0
+    assert agb.main() == 0
 
 
 def test_a_gh_failure_is_fatal(monkeypatch):
@@ -532,7 +532,7 @@ def test_a_gh_failure_is_fatal(monkeypatch):
     monkeypatch.setattr(subprocess, "run", FakeRun(fail=True))
 
     with pytest.raises(SystemExit, match="Bad credentials"):
-        aoc.main()
+        agb.main()
 
 
 # --- the gh call ----------------------------------------------------------
@@ -542,7 +542,7 @@ def test_assign_targets_the_issues_assignees_endpoint(monkeypatch):
     run = FakeRun()
     monkeypatch.setattr(subprocess, "run", run)
 
-    aoc.assign("42", ["iris-ho"], dry_run=False)
+    agb.assign("42", ["iris-ho"], dry_run=False)
 
     args = run.calls[0]
     assert "repos/{owner}/{repo}/issues/42/assignees" in args
@@ -582,7 +582,7 @@ END:VCALENDAR
 
 
 def test_a_real_feed_picks_the_shift_covering_a_day():
-    events = aoc.parse_events(REAL_FEED)
-    shifts = [e for e in events if aoc.covers(e, datetime(2026, 12, 3).date())]
+    events = agb.parse_events(REAL_FEED)
+    shifts = [e for e in events if agb.covers(e, datetime(2026, 12, 3).date())]
     assert len(shifts) == 1
-    assert aoc.event_people(shifts[0]) == (["U07KCKZQ08K"], "Alex")
+    assert agb.event_people(shifts[0]) == (["U07KCKZQ08K"], "Alex")
