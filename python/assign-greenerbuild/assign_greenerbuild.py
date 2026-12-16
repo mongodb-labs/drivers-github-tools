@@ -221,7 +221,7 @@ class HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
-            raise fatal(f"refusing to follow a redirect to a non-https URL: {newurl!r}")
+            raise fatal("refusing to follow a redirect to a non-https URL")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
