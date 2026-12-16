@@ -213,11 +213,9 @@ pull request run, reads the Actions store.
 
 The pull requests this is for — forks and bots — are the ones an event-driven
 run handles badly. A `pull_request` run for a fork gets a read-only token and
-no secrets, and so does one for Dependabot. `pull_request_target` would give
-them both, but runs with the base repository's secrets and write token on code
-from the pull request's author, and zizmor flags it (`dangerous-triggers`).
+no secrets, and so does one for Dependabot.
 
-A scheduled run needs neither. It runs the default branch's workflow with the
+A scheduled run has neither limit. It runs the default branch's workflow with the
 repository's secrets and a token the `permissions:` block can grant write
 access to, never checks out a pull request, and only reads pull request
 metadata through the API. So it works for forks and bots alike. The cost is

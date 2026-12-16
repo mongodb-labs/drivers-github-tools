@@ -28,8 +28,8 @@ inputs:
     description: >-
       'event' assigns the one pull request or issue the triggering event names.
       'sweep' assigns every open, non-draft pull request that has no assignee
-      and was not opened by the team, so it can run on a schedule, which needs
-      no pull_request_target. Run it from an on: schedule workflow.
+      and was not opened by the team, so it can run from an on: schedule
+      workflow.
     default: event
   max_age_days:
     description: >-

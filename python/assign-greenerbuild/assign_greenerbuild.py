@@ -33,9 +33,9 @@ Pull requests opened by the team itself are left alone; which authors count as
 
 Two modes. ``event`` assigns the one pull request the triggering event names.
 ``sweep`` assigns every open, non-draft, unassigned pull request opened in the
-last ``max_age_days`` by someone outside the team, so it can run on a schedule:
-a scheduled run needs no ``pull_request_target``, yet has secrets and a token
-that can assign, even for pull requests from forks and bots.
+last ``max_age_days`` by someone outside the team, so it can run on a schedule: a
+scheduled run has secrets and a token that can assign, even for pull requests
+from forks and bots.
 """
 
 from __future__ import annotations
