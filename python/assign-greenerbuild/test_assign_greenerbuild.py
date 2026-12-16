@@ -146,6 +146,24 @@ def test_fetch_refuses_non_https_urls(url):
         aoc.fetch(url)
 
 
+def test_redirects_to_http_are_refused():
+    handler = aoc.HttpsOnlyRedirects()
+    request = aoc.urllib.request.Request("https://example.test/feed.ics")
+    with pytest.raises(SystemExit, match="non-https"):
+        handler.redirect_request(
+            request, None, 302, "Found", {}, "http://example.test/feed.ics"
+        )
+
+
+def test_redirects_to_https_are_followed():
+    handler = aoc.HttpsOnlyRedirects()
+    request = aoc.urllib.request.Request("https://example.test/feed.ics")
+    followed = handler.redirect_request(
+        request, None, 302, "Found", {}, "https://other.test/feed.ics"
+    )
+    assert followed.full_url == "https://other.test/feed.ics"
+
+
 def test_event_people_falls_back_to_the_summary():
     text = "\n".join(
         [

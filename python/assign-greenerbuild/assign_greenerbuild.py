@@ -211,18 +211,34 @@ def event_people(event: dict[str, str]) -> tuple[list[str], str | None]:
     return ids, name
 
 
+class HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow redirects, but only to https URLs.
+
+    urllib follows an https-to-http redirect by default, which would send the
+    secret feed URL in the clear and let the schedule or login map be altered
+    in transit.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise fatal(f"refusing to follow a redirect to a non-https URL: {newurl!r}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(url: str) -> str:
     """Fetch a URL over https. Raises OSError on any transport failure.
 
-    Any other scheme -- file://, ftp://, plain http -- is refused, since the
-    URLs are caller-supplied and decide who gets assigned.
+    Any other scheme -- file://, ftp://, plain http -- is refused, as is a
+    redirect to one, since the URLs are caller-supplied and decide who gets
+    assigned.
     """
     if not url.lower().startswith("https://"):
         raise fatal(f"only https URLs are fetched, got {url!r}")
     request = urllib.request.Request(
         url, headers={"User-Agent": "drivers-github-tools"}
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
+    opener = urllib.request.build_opener(HttpsOnlyRedirects)
+    with opener.open(request, timeout=30) as response:
         return response.read().decode("utf-8", "replace")
 
 
