@@ -1,0 +1,77 @@
+name: Assign Greenerbuild
+description: >-
+  Assign a pull request or issue to the greenerbuild person, resolved from the
+  Tellspin iCal feed for the rotation.
+
+inputs:
+  ics_url:
+    description: >-
+      URL of the rotation's iCal feed. In Slack, open the rotation, choose View
+      Calendar, enable the iCal feed, and copy the URL. It is protected only by
+      secrecy, so keep it in a secret.
+    required: true
+  github_map:
+    description: >-
+      Optional JSON object mapping each rotation member to their GitHub login,
+      keyed by Slack id or by display name. Overrides github_map_url. Leave
+      empty and pass github_map_url to read a shared map instead.
+    required: false
+    default: ""
+  github_map_url:
+    description: >-
+      URL of the shared map read when github_map is empty. Python driver repos
+      point this at the map committed beside this action on main. One of
+      github_map or github_map_url is required.
+    required: false
+    default: ""
+  mode:
+    description: >-
+      'event' assigns the one pull request or issue the triggering event names.
+      'sweep' assigns every open, non-draft pull request that has no assignee
+      and was not opened by the team, so it can run from an on: schedule
+      workflow.
+    default: event
+  max_age_days:
+    description: >-
+      In sweep mode, only pull requests opened within this many days are
+      assigned, so the first run does not claim a backlog of old ones.
+    default: "7"
+  number:
+    description: >-
+      Event mode only. Pull request or issue number to assign. Defaults to the
+      number on the triggering event, which covers pull_request and issues
+      events.
+    required: false
+  skip_associations:
+    description: >-
+      JSON list of author_association values that are not assigned, passed as a quoted string. Defaults to the team itself -- org
+      members and repository collaborators -- so the team's own pull requests
+      are left alone. Pass '[]', quoted, to assign regardless of the author.
+    default: '["MEMBER","OWNER","COLLABORATOR"]'
+  token:
+    description: >-
+      Token used for the gh call. Needs to be able to add assignees to the
+      repository.
+    default: ${{ github.token }}
+  dry_run:
+    description: If 'true', log who would be assigned without assigning anyone
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Assign the greenerbuild person
+      shell: bash
+      env:
+        ICS_URL: ${{ inputs.ics_url }}
+        GITHUB_MAP: ${{ inputs.github_map }}
+        GITHUB_MAP_URL: ${{ inputs.github_map_url }}
+        NUMBER: ${{ inputs.number || github.event.pull_request.number || github.event.issue.number }}
+        SKIP_ASSOCIATIONS: ${{ inputs.skip_associations }}
+        AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        DRY_RUN: ${{ inputs.dry_run }}
+        MODE: ${{ inputs.mode }}
+        MAX_AGE_DAYS: ${{ inputs.max_age_days }}
+      run: python3 ${{ github.action_path }}/assign_greenerbuild.py
